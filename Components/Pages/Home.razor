@@ -1,0 +1,182 @@
+﻿@page "/"
+@using GestionTareasNativo.Models
+@using GestionTareasNativo.Data
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+
+<PageTitle>Mis Tareas</PageTitle>
+
+<div class="app-container">
+    <header class="app-header">
+        <h1>📊 Kanban Móvil</h1>
+    </header>
+
+    <nav class="tab-nav">
+        <button class="tab-button @(EstadoSeleccionado == EstadoTarea.Pendiente ? "active" : "")"
+                @onclick="() => CambiarTab(EstadoTarea.Pendiente)">
+            Pendientes
+        </button>
+        <button class="tab-button @(EstadoSeleccionado == EstadoTarea.EnProceso ? "active" : "")"
+                @onclick="() => CambiarTab(EstadoTarea.EnProceso)">
+            En Proceso
+        </button>
+        <button class="tab-button @(EstadoSeleccionado == EstadoTarea.Completada ? "active" : "")"
+                @onclick="() => CambiarTab(EstadoTarea.Completada)">
+            Terminadas
+        </button>
+    </nav>
+
+    <main class="task-list-container">
+        @* C# LINQ: Filtramos la lista de tareas según el Tab seleccionado *@
+        @{
+            var tareasFiltradas = Tareas.Where(t => t.Estado == EstadoSeleccionado).ToList();
+        }
+
+        @if (!tareasFiltradas.Any())
+        {
+            <div class="empty-state">
+                <p>No hay tareas en esta sección 🎉</p>
+            </div>
+        }
+        else
+        {
+            @foreach (var tarea in tareasFiltradas)
+            {
+                <div class="task-card">
+                    <div class="task-content">
+                        <h3>@tarea.Titulo</h3>
+                        <p>@tarea.Descripcion</p>
+                        <small class="task-date">📅 @tarea.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</small>
+                    </div>
+
+                    <div class="task-actions">
+                        @if (tarea.Estado != EstadoTarea.Pendiente)
+                        {
+                            <button class="btn-action btn-back" @onclick="() => MoverTarea(tarea, deRegreso: true)">
+                                ◀
+                            </button>
+                        }
+
+                        @if (tarea.Estado != EstadoTarea.Completada)
+                        {
+                            <button class="btn-action btn-next" @onclick="() => MoverTarea(tarea, deRegreso: false)">
+                                ▶
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </main>
+
+    <button class="fab-button" @onclick="MostrarModal">＋</button>
+
+    <div class="modal-overlay @(ModalAbierto ? "show" : "")">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <h2>Nueva Tarea</h2>
+                <button class="btn-close" @onclick="CerrarModal">✕</button>
+            </div>
+
+            <EditForm Model="@NuevaTarea" OnValidSubmit="GuardarTarea">
+                <div class="form-group">
+                    <label>Título</label>
+                    <input type="text" class="form-control" @bind-value="NuevaTarea.Titulo" required
+                           placeholder="Ej. Comprar leche" />
+                </div>
+
+                <div class="form-group">
+                    <label>Descripción</label>
+                    <textarea class="form-control" @bind="NuevaTarea.Descripcion"
+                              placeholder="Detalles de la tarea..."></textarea>
+                </div>
+
+                <button type="submit" class="btn-submit">Crear Tarea</button>
+            </EditForm>
+        </div>
+    </div>
+
+</div>
+
+@code {
+    // Ahora esta lista se llenará con los datos reales de la base de datos
+    private List<Tarea> Tareas = new();
+    private EstadoTarea EstadoSeleccionado = EstadoTarea.Pendiente;
+    private Tarea NuevaTarea = new Tarea();
+    private bool ModalAbierto = false;
+
+    // Sustituimos OnInitialized por su versión Asíncrona (Recomendado para DBs)
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarTareasDesdeBaseDatos();
+    }
+
+    private async Task CargarTareasDesdeBaseDatos()
+    {
+        // EF Core: Leemos todas las tareas guardadas en la tabla SQLite de forma asíncrona
+        // Usamos Microsoft.EntityFrameworkCore para habilitar ToListAsync()
+        Tareas = await DbContext.Tareas.ToListAsync();
+    }
+
+    private void CambiarTab(EstadoTarea nuevoEstado)
+    {
+        EstadoSeleccionado = nuevoEstado;
+    }
+
+    private void MostrarModal()
+    {
+        NuevaTarea = new Tarea();
+        ModalAbierto = true;
+    }
+
+    private void CerrarModal()
+    {
+        ModalAbierto = false;
+    }
+
+    // Guardar una nueva tarea en la base de datos local
+    private async Task GuardarTarea()
+    {
+        // 1. EF Core: Añadimos el objeto a la tabla en memoria de EF
+        await DbContext.Tareas.AddAsync(NuevaTarea);
+
+        // 2. EF Core: Confirmamos y empujamos los cambios al archivo SQLite real del celular
+        await DbContext.SaveChangesAsync();
+
+        // 3. Refrescamos la lista de la pantalla leyendo la DB actualizada
+        await CargarTareasDesdeBaseDatos();
+
+        CerrarModal();
+        EstadoSeleccionado = EstadoTarea.Pendiente;
+    }
+
+    // Mover la tarea y actualizar su estado en SQLite
+    private async Task MoverTarea(Tarea tarea, bool deRegreso)
+    {
+        if (deRegreso)
+        {
+            tarea.Estado = tarea.Estado switch
+            {
+                EstadoTarea.Completada => EstadoTarea.EnProceso,
+                EstadoTarea.EnProceso => EstadoTarea.Pendiente,
+                _ => tarea.Estado
+            };
+        }
+        else
+        {
+            tarea.Estado = tarea.Estado switch
+            {
+                EstadoTarea.Pendiente => EstadoTarea.EnProceso,
+                EstadoTarea.EnProceso => EstadoTarea.Completada,
+                _ => tarea.Estado
+            };
+        }
+
+        // EF Core: Como el objeto 'tarea' ya vino de la base de datos, EF le está haciendo
+        // seguimiento automático. Solo necesitamos decirle que guarde las modificaciones.
+        await DbContext.SaveChangesAsync();
+        
+        // Refrescamos la UI
+        await CargarTareasDesdeBaseDatos();
+    }
+}

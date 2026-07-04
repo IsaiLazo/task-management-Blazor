@@ -1,0 +1,10 @@
+<api type="debug" assembly-name="GestionTareasNativo" mvid="f2337dd3955a42d59a679c801801cf0c">
+  <java-to-managed>
+    <entry java-name="crc6404238f7e645f9989/MainActivity" managed-name="GestionTareasNativo.MainActivity, GestionTareasNativo" managed-type-token-id="33554440" />
+    <entry java-name="crc6404238f7e645f9989/MainApplication" managed-name="GestionTareasNativo.MainApplication, GestionTareasNativo" managed-type-token-id="33554441" />
+  </java-to-managed>
+  <managed-to-java>
+    <entry java-name="crc6404238f7e645f9989/MainActivity" managed-name="GestionTareasNativo.MainActivity, GestionTareasNativo" managed-type-token-id="33554440" />
+    <entry java-name="crc6404238f7e645f9989/MainApplication" managed-name="GestionTareasNativo.MainApplication, GestionTareasNativo" managed-type-token-id="33554441" />
+  </managed-to-java>
+</api>
